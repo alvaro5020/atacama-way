@@ -16,43 +16,63 @@ const buttonLabel: Record<Status, string> = {
   sent: "¡Mensaje Enviado!",
 };
 
-// Modo demo: simula el envío. Sustituir por un fetch al Webhook de n8n.
 export function ContactForm() {
   const [status, setStatus] = useState<Status>("idle");
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const pending = timers.current;
-    return () => pending.forEach(clearTimeout);
+    return () => {
+      if (resetTimer.current) clearTimeout(resetTimer.current);
+    };
   }, []);
 
-  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (status !== "idle") return;
 
     const form = e.currentTarget;
+    const formData = new FormData(form);
+
     setStatus("sending");
+    setErrorMessage(null);
 
-    // Metadatos de consentimiento (Ley N° 21.719) para enviar al Webhook de n8n.
-    // El checkbox `consentimiento` es `required`, así que aquí siempre está aceptado.
-    // const consent = {
-    //   policyVersion: "1.0",
-    //   consentAcceptedAt: new Date().toISOString(),
-    // };
-    // const data = Object.fromEntries(new FormData(form));
-    // await fetch(N8N_WEBHOOK_URL, {
-    //   method: "POST",
-    //   headers: { "Content-Type": "application/json" },
-    //   body: JSON.stringify({ ...data, ...consent }),
-    // });
+    try {
+      const response = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nombre: String(formData.get("nombre") ?? "").trim(),
+          email: String(formData.get("email") ?? "").trim(),
+          mensaje: String(formData.get("mensaje") ?? "").trim(),
+          consent_accepted: formData.get("consentimiento") === "on",
+          policy_version: "v1.0-2026",
+          source_url: window.location.href,
+        }),
+      });
 
-    timers.current.push(
-      setTimeout(() => {
-        setStatus("sent");
-        form.reset();
-        timers.current.push(setTimeout(() => setStatus("idle"), 3000));
-      }, 1000)
-    );
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok || !result?.ok) {
+        setErrorMessage(
+          result?.error ||
+            "No pudimos enviar tu mensaje. Intenta nuevamente en unos segundos."
+        );
+        setStatus("idle");
+        return;
+      }
+
+      setStatus("sent");
+      form.reset();
+
+      if (resetTimer.current) clearTimeout(resetTimer.current);
+      resetTimer.current = setTimeout(() => setStatus("idle"), 4000);
+    } catch {
+      setErrorMessage(
+        "Error de conexión. Verifica tu internet e intenta nuevamente."
+      );
+      setStatus("idle");
+    }
   }
 
   return (
@@ -71,6 +91,7 @@ export function ContactForm() {
           placeholder="Tu nombre"
           maxLength={100}
           required
+          disabled={status === "sending"}
           className="h-10"
         />
       </div>
@@ -86,6 +107,7 @@ export function ContactForm() {
           placeholder="tu@empresa.com"
           maxLength={150}
           required
+          disabled={status === "sending"}
           className="h-10"
         />
       </div>
@@ -97,9 +119,11 @@ export function ContactForm() {
           id="mensaje"
           name="mensaje"
           rows={5}
+          minLength={5}
           maxLength={1500}
           placeholder="Ej. atención por WhatsApp, seguimiento de leads, facturación…"
           required
+          disabled={status === "sending"}
           className="min-h-32"
         />
       </div>
@@ -109,6 +133,7 @@ export function ContactForm() {
           name="consentimiento"
           type="checkbox"
           required
+          disabled={status === "sending"}
           className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-zinc-700 bg-zinc-900 accent-zinc-50 focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 focus-visible:outline-none"
         />
         <label
@@ -126,6 +151,14 @@ export function ContactForm() {
           para el tratamiento de mis datos conforme a la Ley N° 21.719.
         </label>
       </div>
+      {errorMessage && (
+        <p
+          role="alert"
+          className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300"
+        >
+          {errorMessage}
+        </p>
+      )}
       <Button
         type="submit"
         size="lg"
