@@ -16,6 +16,7 @@ const CHAT_URL = process.env.NEXT_PUBLIC_N8N_CHAT_URL;
 
 const SESSION_KEY = "atacamaway_chat_session";
 const COUNT_KEY = "atacamaway_chat_count";
+const MESSAGES_KEY = "atacamaway_chat_messages";
 const MAX_MESSAGES = 15;
 const MAX_CHARS = 500;
 const TIMEOUT_MS = 25_000;
@@ -37,6 +38,41 @@ type ChatMessage = {
   role: "user" | "assistant";
   text: string;
 };
+
+const WELCOME: ChatMessage = {
+  id: "welcome",
+  role: "assistant",
+  text: WELCOME_MESSAGE,
+};
+
+function isChatMessage(value: unknown): value is ChatMessage {
+  if (!value || typeof value !== "object") return false;
+  const m = value as Record<string, unknown>;
+  return (
+    typeof m.id === "string" &&
+    (m.role === "user" || m.role === "assistant") &&
+    typeof m.text === "string"
+  );
+}
+
+/** Recupera el historial guardado; devuelve null si no existe o está corrupto. */
+function loadStoredMessages(): ChatMessage[] | null {
+  try {
+    const raw = window.localStorage.getItem(MESSAGES_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      !Array.isArray(parsed) ||
+      parsed.length === 0 ||
+      !parsed.every(isChatMessage)
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
 function safeGet(key: string): string | null {
   try {
@@ -116,16 +152,16 @@ export function ChatLauncherBar() {
       type="button"
       onClick={() => window.dispatchEvent(new Event(OPEN_CHAT_EVENT))}
       aria-label="Abrir chat con el Empleado Digital de Atacama Way"
-      className="group mt-6 flex w-full max-w-xl items-center gap-3 rounded-full border border-teal-400/35 bg-zinc-950/70 py-2 pr-5 pl-2 text-left shadow-[0_0_30px_rgba(45,212,191,0.18)] backdrop-blur-xl transition-all duration-300 hover:border-teal-400/60 hover:shadow-[0_0_36px_rgba(45,212,191,0.3)] focus-visible:ring-2 focus-visible:ring-teal-400/70 focus-visible:outline-none"
+      className="group mt-6 flex w-full max-w-2xl items-center gap-3 rounded-full border border-teal-400/35 bg-zinc-950/70 py-2 pr-5 pl-2 text-left shadow-[0_0_30px_rgba(45,212,191,0.18)] backdrop-blur-xl transition-all duration-300 hover:border-teal-400/60 hover:shadow-[0_0_36px_rgba(45,212,191,0.3)] focus-visible:ring-2 focus-visible:ring-teal-400/70 focus-visible:outline-none"
     >
       <MountainAvatar className="h-10 w-10" />
-      <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug text-zinc-400 transition-colors group-hover:text-zinc-200 sm:line-clamp-1">
+      <span className="min-w-0 flex-1 text-sm leading-snug text-pretty text-zinc-400 transition-colors group-hover:text-zinc-200">
         Pregúntale a nuestro Empleado Digital sobre planes o agenda tu
         auditoría...
       </span>
       <Send
         aria-hidden
-        className="hidden h-4 w-4 shrink-0 text-teal-400 sm:block"
+        className="h-4 w-4 shrink-0 text-teal-400"
       />
     </button>
   );
@@ -133,12 +169,12 @@ export function ChatLauncherBar() {
 
 export function ChatWidget() {
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    { id: "welcome", role: "assistant", text: WELCOME_MESSAGE },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
   const [input, setInput] = useState("");
   const [isWaiting, setIsWaiting] = useState(false);
   const [sentCount, setSentCount] = useState(0);
+  /** Evita sobrescribir el historial guardado antes de haberlo leído. */
+  const [historyLoaded, setHistoryLoaded] = useState(false);
 
   const sessionIdRef = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -147,6 +183,23 @@ export function ChatWidget() {
   const limitReached = sentCount >= MAX_MESSAGES;
 
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  // Restaura el historial solo en el cliente, tras la hidratación.
+  // Debe ocurrir en un efecto (no en el estado inicial) para que el HTML del
+  // servidor y el primer render del cliente coincidan.
+  useEffect(() => {
+    const stored = loadStoredMessages();
+    /* eslint-disable react-hooks/set-state-in-effect -- sincroniza con localStorage tras hidratar */
+    if (stored) setMessages(stored);
+    setHistoryLoaded(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
+
+  // Persiste el historial cada vez que cambia (solo después de haberlo leído).
+  useEffect(() => {
+    if (!historyLoaded) return;
+    safeSet(MESSAGES_KEY, JSON.stringify(messages));
+  }, [messages, historyLoaded]);
 
   function openChat() {
     if (sessionIdRef.current === null) {
