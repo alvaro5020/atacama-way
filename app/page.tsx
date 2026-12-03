@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { ChatWidget } from "@/components/chat-widget";
+import { ChatLauncherBar, ChatWidget } from "@/components/chat-widget";
 import { ContactForm } from "@/components/contact-form";
 import {
   Accordion,
@@ -258,6 +258,9 @@ export default function Home() {
             Agendar Auditoría Gratuita
           </Button>
         </div>
+
+        {/* Acceso directo al Empleado Digital (abre el widget de chat) */}
+        <ChatLauncherBar />
 
         {/* Demo Reel: reproductor simulado en pausa */}
         <div className="relative mx-auto mt-16 aspect-video w-full max-w-5xl overflow-hidden rounded-2xl border border-zinc-800/50 bg-zinc-900/40 shadow-2xl shadow-black/50 backdrop-blur-xl sm:mt-20 sm:rounded-3xl">
