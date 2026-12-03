@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ChatWidget } from "@/components/chat-widget";
 import { ContactForm } from "@/components/contact-form";
 import {
   Accordion,
@@ -38,7 +39,6 @@ import {
   Info,
   Mail,
   MapPin,
-  MessageCircle,
   Mountain,
   Play,
   TrendingUp,
@@ -616,22 +616,8 @@ export default function Home() {
         </p>
       </footer>
 
-      {/* Asistente IA flotante (UI) */}
-      <button
-        type="button"
-        aria-label="Abrir chat con el asistente de IA"
-        className="fixed right-6 bottom-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-2xl shadow-black/50 transition-transform duration-300 ease-out hover:scale-110 focus-visible:ring-2 focus-visible:ring-zinc-400 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 focus-visible:outline-none"
-      >
-        <MessageCircle aria-hidden className="h-6 w-6" />
-        <span className="absolute top-0.5 right-0.5 flex h-3.5 w-3.5">
-          <span
-            aria-hidden
-            className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-60"
-          />
-          <span className="relative inline-flex h-3.5 w-3.5 rounded-full border-2 border-zinc-950 bg-emerald-500" />
-          <span className="sr-only">Asistente en línea</span>
-        </span>
-      </button>
+      {/* Asistente IA flotante */}
+      <ChatWidget />
     </main>
   );
 }
